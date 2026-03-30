@@ -1,0 +1,1444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BIOSPHERE — Holographic Biology Lab</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --cyan: #00f5ff;
+    --teal: #00d4aa;
+    --pink: #ff2d78;
+    --gold: #ffd700;
+    --blue: #0033ff;
+    --bg: #000308;
+    --panel: rgba(0,20,40,0.85);
+    --glow: 0 0 20px #00f5ff55, 0 0 60px #00f5ff22;
+    --glow-strong: 0 0 30px #00f5ffaa, 0 0 80px #00f5ff55;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    font-family: 'Rajdhani', sans-serif;
+    color: var(--cyan);
+    overflow: hidden;
+    cursor: crosshair;
+  }
+
+  #canvas-container { position: fixed; inset: 0; z-index: 0; }
+
+  /* GRID OVERLAY */
+  body::before {
+    content: '';
+    position: fixed; inset: 0; z-index: 1; pointer-events: none;
+    background-image:
+      linear-gradient(rgba(0,245,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,245,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+  }
+
+  /* SCANLINE */
+  body::after {
+    content: '';
+    position: fixed; inset: 0; z-index: 1; pointer-events: none;
+    background: repeating-linear-gradient(
+      0deg, transparent, transparent 2px,
+      rgba(0,0,0,0.07) 2px, rgba(0,0,0,0.07) 4px
+    );
+    animation: scan 8s linear infinite;
+  }
+
+  @keyframes scan {
+    0% { background-position: 0 0; }
+    100% { background-position: 0 100px; }
+  }
+
+  /* TOP BAR */
+  #topbar {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 24px;
+    background: linear-gradient(180deg, rgba(0,5,20,0.95) 0%, transparent 100%);
+    border-bottom: 1px solid rgba(0,245,255,0.15);
+  }
+
+  .logo {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 22px;
+    font-weight: 900;
+    letter-spacing: 4px;
+    background: linear-gradient(90deg, var(--cyan), var(--teal), var(--pink));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    text-shadow: none;
+    filter: drop-shadow(0 0 10px #00f5ff88);
+  }
+
+  .status-row {
+    display: flex; gap: 20px; align-items: center;
+    font-size: 11px; letter-spacing: 2px;
+    color: rgba(0,245,255,0.6);
+  }
+
+  .status-dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--teal);
+    box-shadow: 0 0 8px var(--teal);
+    animation: pulse 2s ease-in-out infinite;
+    display: inline-block; margin-right: 6px;
+  }
+
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  /* SCORE BADGE */
+  .score-badge {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 13px;
+    background: rgba(0,245,255,0.08);
+    border: 1px solid var(--cyan);
+    border-radius: 20px;
+    padding: 4px 14px;
+    box-shadow: var(--glow);
+  }
+
+  /* LEFT PANEL */
+  #left-panel {
+    position: fixed; left: 16px; top: 60px; bottom: 16px;
+    width: 200px; z-index: 50;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+
+  .organ-btn {
+    position: relative;
+    padding: 10px 14px;
+    background: rgba(0,245,255,0.04);
+    border: 1px solid rgba(0,245,255,0.2);
+    border-radius: 8px;
+    color: var(--cyan);
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 2px;
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.3s ease;
+    overflow: hidden;
+  }
+
+  .organ-btn::before {
+    content: '';
+    position: absolute; left: 0; top: 0; bottom: 0;
+    width: 3px;
+    background: var(--cyan);
+    transform: scaleY(0);
+    transition: transform 0.3s ease;
+  }
+
+  .organ-btn:hover, .organ-btn.active {
+    background: rgba(0,245,255,0.12);
+    border-color: var(--cyan);
+    box-shadow: var(--glow);
+    transform: translateX(4px);
+  }
+
+  .organ-btn:hover::before, .organ-btn.active::before { transform: scaleY(1); }
+
+  .organ-icon { margin-right: 8px; font-size: 16px; }
+
+  .panel-label {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 9px;
+    letter-spacing: 3px;
+    color: rgba(0,245,255,0.4);
+    padding: 0 4px;
+    margin-top: 8px;
+  }
+
+  /* INFO PANEL — RIGHT */
+  #info-panel {
+    position: fixed; right: 16px; top: 60px;
+    width: 280px; z-index: 50;
+    background: var(--panel);
+    border: 1px solid rgba(0,245,255,0.2);
+    border-radius: 12px;
+    padding: 16px;
+    backdrop-filter: blur(12px);
+    box-shadow: var(--glow);
+    transition: all 0.4s ease;
+  }
+
+  #info-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--cyan);
+    margin-bottom: 8px;
+    letter-spacing: 2px;
+  }
+
+  #info-desc {
+    font-size: 13px;
+    line-height: 1.7;
+    color: rgba(0,245,255,0.8);
+    min-height: 60px;
+  }
+
+  .info-stats {
+    display: grid; grid-template-columns: 1fr 1fr;
+    gap: 8px; margin-top: 12px;
+  }
+
+  .stat-box {
+    background: rgba(0,245,255,0.06);
+    border: 1px solid rgba(0,245,255,0.15);
+    border-radius: 6px;
+    padding: 8px;
+    text-align: center;
+  }
+
+  .stat-val {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 18px;
+    color: var(--teal);
+    display: block;
+  }
+
+  .stat-key {
+    font-size: 9px;
+    letter-spacing: 2px;
+    color: rgba(0,245,255,0.5);
+  }
+
+  /* AI CHAT — BOTTOM */
+  #chat-panel {
+    position: fixed; bottom: 16px; left: 50%;
+    transform: translateX(-50%);
+    width: 480px; z-index: 50;
+    background: var(--panel);
+    border: 1px solid rgba(0,245,255,0.2);
+    border-radius: 16px;
+    padding: 14px;
+    backdrop-filter: blur(16px);
+    box-shadow: var(--glow);
+  }
+
+  #chat-messages {
+    height: 100px; overflow-y: auto;
+    font-size: 12px; line-height: 1.6;
+    padding-right: 4px;
+    scrollbar-width: thin;
+    scrollbar-color: var(--cyan) transparent;
+  }
+
+  .msg-user { color: var(--gold); margin: 4px 0; }
+  .msg-ai { color: rgba(0,245,255,0.85); margin: 4px 0; }
+  .msg-ai::before { content: '▸ '; color: var(--teal); }
+  .msg-user::before { content: '◈ '; color: var(--gold); }
+
+  .chat-input-row {
+    display: flex; gap: 8px; margin-top: 10px;
+  }
+
+  .chat-input {
+    flex: 1;
+    background: rgba(0,245,255,0.06);
+    border: 1px solid rgba(0,245,255,0.25);
+    border-radius: 8px;
+    padding: 8px 12px;
+    color: var(--cyan);
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 13px;
+    outline: none;
+    transition: border-color 0.3s;
+  }
+
+  .chat-input:focus { border-color: var(--cyan); box-shadow: var(--glow); }
+  .chat-input::placeholder { color: rgba(0,245,255,0.3); }
+
+  .btn-holo {
+    background: linear-gradient(135deg, rgba(0,245,255,0.15), rgba(0,212,170,0.15));
+    border: 1px solid var(--cyan);
+    border-radius: 8px;
+    color: var(--cyan);
+    font-family: 'Orbitron', sans-serif;
+    font-size: 10px;
+    letter-spacing: 1px;
+    padding: 8px 14px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    white-space: nowrap;
+  }
+
+  .btn-holo:hover {
+    background: rgba(0,245,255,0.25);
+    box-shadow: var(--glow-strong);
+    transform: translateY(-1px);
+  }
+
+  .btn-holo:disabled {
+    opacity: 0.4; cursor: not-allowed; transform: none;
+  }
+
+  /* QUIZ OVERLAY */
+  #quiz-overlay {
+    position: fixed; inset: 0; z-index: 200;
+    background: rgba(0,3,8,0.92);
+    display: none;
+    align-items: center; justify-content: center;
+    backdrop-filter: blur(8px);
+  }
+
+  #quiz-overlay.show { display: flex; }
+
+  .quiz-box {
+    width: 440px;
+    background: rgba(0,15,35,0.95);
+    border: 1px solid var(--cyan);
+    border-radius: 20px;
+    padding: 32px;
+    box-shadow: var(--glow-strong), inset 0 0 40px rgba(0,245,255,0.05);
+    animation: slideUp 0.4s ease;
+  }
+
+  @keyframes slideUp {
+    from { opacity:0; transform:translateY(30px); }
+    to { opacity:1; transform:translateY(0); }
+  }
+
+  .quiz-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--cyan);
+    text-align: center;
+    margin-bottom: 8px;
+    letter-spacing: 3px;
+  }
+
+  .quiz-progress {
+    text-align: center;
+    font-size: 11px;
+    letter-spacing: 2px;
+    color: rgba(0,245,255,0.4);
+    margin-bottom: 20px;
+  }
+
+  .quiz-q {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--gold);
+    margin-bottom: 18px;
+    line-height: 1.5;
+    text-align: center;
+  }
+
+  .quiz-options {
+    display: flex; flex-direction: column; gap: 10px;
+  }
+
+  .quiz-opt {
+    background: rgba(0,245,255,0.05);
+    border: 1px solid rgba(0,245,255,0.2);
+    border-radius: 10px;
+    padding: 12px 16px;
+    color: var(--cyan);
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 14px;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    text-align: left;
+    letter-spacing: 1px;
+  }
+
+  .quiz-opt:hover { background: rgba(0,245,255,0.14); border-color: var(--cyan); transform: translateX(4px); }
+  .quiz-opt.correct { background: rgba(0,212,170,0.2); border-color: var(--teal); color: var(--teal); }
+  .quiz-opt.wrong { background: rgba(255,45,120,0.15); border-color: var(--pink); color: var(--pink); }
+
+  .quiz-feedback {
+    text-align: center; margin-top: 16px;
+    font-size: 13px; letter-spacing: 1px;
+    height: 20px;
+  }
+
+  .quiz-actions { display: flex; gap: 10px; margin-top: 20px; }
+
+  /* LEADERBOARD */
+  #lb-overlay {
+    position: fixed; inset: 0; z-index: 200;
+    background: rgba(0,3,8,0.92);
+    display: none;
+    align-items: center; justify-content: center;
+    backdrop-filter: blur(8px);
+  }
+
+  #lb-overlay.show { display: flex; }
+
+  .lb-box {
+    width: 380px;
+    background: rgba(0,15,35,0.95);
+    border: 1px solid var(--gold);
+    border-radius: 20px;
+    padding: 28px;
+    box-shadow: 0 0 30px #ffd70055, 0 0 80px #ffd70022;
+    animation: slideUp 0.4s ease;
+  }
+
+  .lb-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 18px;
+    font-weight: 900;
+    color: var(--gold);
+    text-align: center;
+    letter-spacing: 4px;
+    margin-bottom: 20px;
+  }
+
+  .lb-row {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 12px;
+    border-radius: 8px;
+    margin-bottom: 6px;
+    background: rgba(255,215,0,0.05);
+    border: 1px solid rgba(255,215,0,0.1);
+    font-size: 14px;
+  }
+
+  .lb-rank {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 18px;
+    color: var(--gold);
+    width: 28px;
+    text-align: center;
+  }
+
+  .lb-name { flex: 1; color: rgba(0,245,255,0.9); }
+  .lb-score { font-family: 'Orbitron', sans-serif; font-size: 16px; color: var(--teal); }
+
+  /* PARTICLES */
+  #particles { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
+
+  /* LOADING */
+  #loader {
+    position: fixed; inset: 0; z-index: 999;
+    background: var(--bg);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    transition: opacity 0.8s ease;
+  }
+
+  .loader-logo {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 40px;
+    font-weight: 900;
+    letter-spacing: 8px;
+    background: linear-gradient(90deg, var(--cyan), var(--teal), var(--pink));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 0 20px #00f5ff);
+    animation: flickerIn 1s ease forwards;
+  }
+
+  .loader-sub {
+    font-size: 11px;
+    letter-spacing: 5px;
+    color: rgba(0,245,255,0.4);
+    margin-top: 10px;
+    animation: flickerIn 1.4s ease forwards;
+  }
+
+  .loader-bar-wrap {
+    width: 240px;
+    height: 2px;
+    background: rgba(0,245,255,0.1);
+    border-radius: 2px;
+    margin-top: 30px;
+    overflow: hidden;
+  }
+
+  .loader-bar {
+    height: 100%;
+    background: linear-gradient(90deg, var(--cyan), var(--teal));
+    animation: loadFill 1.8s ease forwards;
+    box-shadow: 0 0 10px var(--cyan);
+  }
+
+  @keyframes loadFill { from { width:0 } to { width:100% } }
+  @keyframes flickerIn { 0%{opacity:0} 80%{opacity:0.6} 100%{opacity:1} }
+
+  /* SPEAK BTN */
+  #speak-btn {
+    position: fixed; right: 16px; top: 50%;
+    transform: translateY(-50%);
+    width: 40px; height: 40px;
+    background: rgba(0,245,255,0.08);
+    border: 1px solid var(--cyan);
+    border-radius: 50%;
+    color: var(--cyan);
+    font-size: 16px;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    z-index: 60;
+    transition: all 0.3s;
+    box-shadow: var(--glow);
+  }
+  #speak-btn:hover { background: rgba(0,245,255,0.2); box-shadow: var(--glow-strong); }
+
+  /* CORNER DECORATIONS */
+  .corner { position: fixed; z-index: 10; width: 40px; height: 40px; pointer-events: none; }
+  .corner-tl { top: 55px; left: 10px; border-top: 2px solid var(--cyan); border-left: 2px solid var(--cyan); }
+  .corner-tr { top: 55px; right: 10px; border-top: 2px solid var(--cyan); border-right: 2px solid var(--cyan); }
+  .corner-bl { bottom: 10px; left: 10px; border-bottom: 2px solid var(--cyan); border-left: 2px solid var(--cyan); }
+  .corner-br { bottom: 10px; right: 10px; border-bottom: 2px solid var(--cyan); border-right: 2px solid var(--cyan); }
+
+  /* NOTIFICATION TOAST */
+  #toast {
+    position: fixed; top: 70px; left: 50%;
+    transform: translateX(-50%) translateY(-20px);
+    background: rgba(0,212,170,0.15);
+    border: 1px solid var(--teal);
+    border-radius: 10px;
+    padding: 10px 20px;
+    font-size: 13px;
+    letter-spacing: 1px;
+    color: var(--teal);
+    z-index: 300;
+    opacity: 0;
+    transition: all 0.3s ease;
+    pointer-events: none;
+    white-space: nowrap;
+  }
+  #toast.show { opacity:1; transform: translateX(-50%) translateY(0); }
+
+  /* SPINNING LOADING for AI */
+  .spinner {
+    display: inline-block;
+    width: 10px; height: 10px;
+    border: 2px solid rgba(0,245,255,0.2);
+    border-top-color: var(--cyan);
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    vertical-align: middle;
+    margin-right: 6px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* RESPONSIVE */
+  @media (max-width: 700px) {
+    #left-panel { display: none; }
+    #chat-panel { width: calc(100vw - 32px); }
+    #info-panel { width: calc(100vw - 32px); }
+  }
+</style>
+</head>
+<body>
+
+<!-- LOADER -->
+<div id="loader">
+  <div class="loader-logo">BIOSPHERE</div>
+  <div class="loader-sub">HOLOGRAPHIC BIOLOGY LAB v3.0</div>
+  <div class="loader-bar-wrap"><div class="loader-bar"></div></div>
+</div>
+
+<!-- CORNERS -->
+<div class="corner corner-tl"></div>
+<div class="corner corner-tr"></div>
+<div class="corner corner-bl"></div>
+<div class="corner corner-br"></div>
+
+<!-- TOAST -->
+<div id="toast"></div>
+
+<!-- THREE.JS CANVAS -->
+<div id="canvas-container"></div>
+
+<!-- PARTICLE CANVAS -->
+<canvas id="particles"></canvas>
+
+<!-- TOP BAR -->
+<div id="topbar">
+  <div class="logo">⬡ BIOSPHERE</div>
+  <div class="status-row">
+    <span><span class="status-dot"></span>HOLOGRAM ACTIVE</span>
+    <span id="current-model">CELL NUCLEUS</span>
+  </div>
+  <div style="display:flex;gap:10px;align-items:center;">
+    <div class="score-badge">⚡ <span id="score-display">0</span> XP</div>
+    <button class="btn-holo" onclick="openQuiz()">QUIZ</button>
+    <button class="btn-holo" onclick="openLeaderboard()">🏆</button>
+  </div>
+</div>
+
+<!-- LEFT PANEL — ORGAN MENU -->
+<div id="left-panel">
+  <div class="panel-label">▸ STRUCTURES</div>
+  <button class="organ-btn active" onclick="loadOrgan('cell')"><span class="organ-icon">⬡</span>CELL</button>
+  <button class="organ-btn" onclick="loadOrgan('dna')"><span class="organ-icon">🧬</span>DNA HELIX</button>
+  <button class="organ-btn" onclick="loadOrgan('heart')"><span class="organ-icon">❤</span>HEART</button>
+  <button class="organ-btn" onclick="loadOrgan('neuron')"><span class="organ-icon">⚡</span>NEURON</button>
+  <button class="organ-btn" onclick="loadOrgan('virus')"><span class="organ-icon">🔬</span>VIRUS</button>
+  <button class="organ-btn" onclick="loadOrgan('mitochondria')"><span class="organ-icon">⚙</span>MITOCHONDRIA</button>
+
+  <div class="panel-label" style="margin-top:12px;">▸ CONTROLS</div>
+  <div style="font-size:11px;color:rgba(0,245,255,0.35);padding:4px;line-height:1.9;letter-spacing:1px;">
+    DRAG ▸ ROTATE<br>
+    SCROLL ▸ ZOOM<br>
+    CLICK ▸ INFO<br>
+    W/A/S/D ▸ MOVE
+  </div>
+</div>
+
+<!-- INFO PANEL -->
+<div id="info-panel">
+  <div id="info-title">CELL NUCLEUS</div>
+  <div id="info-desc">The control center of the eukaryotic cell. Contains the genetic material (DNA) organized into chromosomes, enclosed by a double-membrane nuclear envelope.</div>
+  <div class="info-stats">
+    <div class="stat-box">
+      <span class="stat-val" id="stat1-val">3–6µm</span>
+      <span class="stat-key">SIZE</span>
+    </div>
+    <div class="stat-box">
+      <span class="stat-val" id="stat2-val">46</span>
+      <span class="stat-key">CHROMOSOMES</span>
+    </div>
+    <div class="stat-box">
+      <span class="stat-val" id="stat3-val">2m</span>
+      <span class="stat-key">DNA LENGTH</span>
+    </div>
+    <div class="stat-box">
+      <span class="stat-val" id="stat4-val">37T</span>
+      <span class="stat-key">HUMAN CELLS</span>
+    </div>
+  </div>
+</div>
+
+<!-- AI CHAT PANEL -->
+<div id="chat-panel">
+  <div style="font-family:'Orbitron',sans-serif;font-size:10px;letter-spacing:3px;color:rgba(0,245,255,0.4);margin-bottom:8px;">
+    ▸ AI BIOLOGY ASSISTANT
+  </div>
+  <div id="chat-messages">
+    <div class="msg-ai">Welcome to Biosphere! Ask me anything about biology — cells, DNA, organs, evolution... 🔬</div>
+  </div>
+  <div class="chat-input-row">
+    <input class="chat-input" id="ai-input" placeholder="Ask about biology..." onkeydown="if(event.key==='Enter')sendAI()">
+    <button class="btn-holo" id="ask-btn" onclick="sendAI()">ASK AI</button>
+  </div>
+</div>
+
+<!-- QUIZ OVERLAY -->
+<div id="quiz-overlay">
+  <div class="quiz-box">
+    <div class="quiz-title">⚡ BIO CHALLENGE</div>
+    <div class="quiz-progress" id="quiz-progress">QUESTION 1 OF 5</div>
+    <div class="quiz-q" id="quiz-q"></div>
+    <div class="quiz-options" id="quiz-opts"></div>
+    <div class="quiz-feedback" id="quiz-feedback"></div>
+    <div class="quiz-actions">
+      <button class="btn-holo" onclick="closeQuiz()" style="border-color:var(--pink);color:var(--pink);">EXIT</button>
+      <button class="btn-holo" id="next-btn" onclick="nextQuestion()" style="flex:1;display:none;">NEXT ▸</button>
+    </div>
+  </div>
+</div>
+
+<!-- LEADERBOARD -->
+<div id="lb-overlay">
+  <div class="lb-box">
+    <div class="lb-title">🏆 LEADERBOARD</div>
+    <div id="lb-list"></div>
+    <div style="margin-top:20px;display:flex;gap:10px;">
+      <button class="btn-holo" onclick="closeLb()" style="flex:1;border-color:var(--pink);color:var(--pink);">CLOSE</button>
+      <button class="btn-holo" onclick="resetScore()" style="flex:1;">RESET</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════
+//  THREE.JS SETUP
+// ═══════════════════════════════════════════════════
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x000308, 0.04);
+
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+camera.position.set(0, 0, 6);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.setClearColor(0x000308, 1);
+document.getElementById('canvas-container').appendChild(renderer.domElement);
+
+// Lights
+const ambientLight = new THREE.AmbientLight(0x001133, 2);
+scene.add(ambientLight);
+
+const pointLight1 = new THREE.PointLight(0x00f5ff, 3, 20);
+pointLight1.position.set(4, 4, 4);
+scene.add(pointLight1);
+
+const pointLight2 = new THREE.PointLight(0xff2d78, 2, 15);
+pointLight2.position.set(-4, -4, 2);
+scene.add(pointLight2);
+
+const pointLight3 = new THREE.PointLight(0x00d4aa, 2, 15);
+pointLight3.position.set(0, 4, -4);
+scene.add(pointLight3);
+
+// Groups
+const modelGroup = new THREE.Group();
+scene.add(modelGroup);
+
+const particleGroup = new THREE.Group();
+scene.add(particleGroup);
+
+// ═══════════════════════════════════════════════════
+//  BACKGROUND STAR PARTICLES
+// ═══════════════════════════════════════════════════
+const starCount = 1500;
+const starGeo = new THREE.BufferGeometry();
+const starPos = new Float32Array(starCount * 3);
+for (let i = 0; i < starCount * 3; i++) starPos[i] = (Math.random() - 0.5) * 100;
+starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+const starMat = new THREE.PointsMaterial({ color: 0x00f5ff, size: 0.05, transparent: true, opacity: 0.4 });
+scene.add(new THREE.Points(starGeo, starMat));
+
+// ═══════════════════════════════════════════════════
+//  ORBIT CONTROLS (manual)
+// ═══════════════════════════════════════════════════
+let isDragging = false, prevMouse = { x: 0, y: 0 };
+let rotX = 0, rotY = 0;
+let targetScale = 1;
+
+renderer.domElement.addEventListener('mousedown', e => { isDragging = true; prevMouse = { x: e.clientX, y: e.clientY }; });
+window.addEventListener('mouseup', () => { isDragging = false; });
+window.addEventListener('mousemove', e => {
+  if (!isDragging) return;
+  const dx = e.clientX - prevMouse.x;
+  const dy = e.clientY - prevMouse.y;
+  rotY += dx * 0.005;
+  rotX += dy * 0.005;
+  prevMouse = { x: e.clientX, y: e.clientY };
+});
+
+renderer.domElement.addEventListener('wheel', e => {
+  camera.position.z += e.deltaY * 0.005;
+  camera.position.z = Math.max(2, Math.min(12, camera.position.z));
+});
+
+window.addEventListener('keydown', e => {
+  if (e.key === 'w') camera.position.z -= 0.2;
+  if (e.key === 's') camera.position.z += 0.2;
+  if (e.key === 'a') camera.position.x -= 0.2;
+  if (e.key === 'd') camera.position.x += 0.2;
+});
+
+// Touch
+let lastTouch = null;
+renderer.domElement.addEventListener('touchstart', e => { lastTouch = e.touches[0]; });
+renderer.domElement.addEventListener('touchmove', e => {
+  if (!lastTouch) return;
+  rotY += (e.touches[0].clientX - lastTouch.clientX) * 0.006;
+  rotX += (e.touches[0].clientY - lastTouch.clientY) * 0.006;
+  lastTouch = e.touches[0];
+});
+
+// ═══════════════════════════════════════════════════
+//  BIOLOGY DATABASE
+// ═══════════════════════════════════════════════════
+const bioData = {
+  cell: {
+    title: 'CELL NUCLEUS',
+    desc: 'The control center of the eukaryotic cell. Contains the genetic material (DNA) organized into chromosomes, enclosed by a double-membrane nuclear envelope.',
+    stats: ['3–6µm', '46', '2m', '37T'],
+    statKeys: ['SIZE', 'CHROMOSOMES', 'DNA LENGTH', 'HUMAN CELLS'],
+    color: 0x00f5ff,
+    speak: 'The cell nucleus is the control center of the cell, containing all the genetic information that directs cellular activities.'
+  },
+  dna: {
+    title: 'DNA DOUBLE HELIX',
+    desc: 'Deoxyribonucleic acid — the molecule carrying genetic instructions for development, functioning, growth and reproduction of all known organisms.',
+    stats: ['2nm', '3B+', '~0.34nm', '4'],
+    statKeys: ['WIDTH', 'BASE PAIRS', 'BASE DIST', 'BASES'],
+    color: 0x00d4aa,
+    speak: 'DNA is the double helix molecule that carries all genetic instructions for life.'
+  },
+  heart: {
+    title: 'HUMAN HEART',
+    desc: 'A muscular organ that pumps blood through the circulatory system. Beats approximately 100,000 times per day, pumping 5 liters of blood every minute.',
+    stats: ['300g', '100K', '5L/min', '70yrs'],
+    statKeys: ['MASS', 'BEATS/DAY', 'OUTPUT', 'LIFESPAN'],
+    color: 0xff2d78,
+    speak: 'The human heart beats over 100 thousand times per day, pumping blood throughout the entire body.'
+  },
+  neuron: {
+    title: 'NEURON',
+    desc: 'Specialized nerve cells that transmit electrical signals throughout the nervous system. The brain contains approximately 86 billion neurons forming trillions of connections.',
+    stats: ['~1mm', '86B', '120m/s', '1000+'],
+    statKeys: ['LENGTH', 'IN BRAIN', 'SIGNAL SPD', 'SYNAPSES'],
+    color: 0xffd700,
+    speak: 'Neurons are nerve cells that transmit electrical signals at speeds up to 120 meters per second through the nervous system.'
+  },
+  virus: {
+    title: 'ICOSAHEDRAL VIRUS',
+    desc: 'Submicroscopic infectious agents replicating inside living cells. Not classified as living organisms, viruses consist of a protein coat (capsid) enclosing genetic material.',
+    stats: ['20–300nm', '0', '20', '<1M'],
+    statKeys: ['SIZE', 'CELLS', 'FACES', 'GENE COUNT'],
+    color: 0xaa00ff,
+    speak: 'Viruses are submicroscopic agents that exist in a gray area between living and non-living matter, capable of replicating only within host cells.'
+  },
+  mitochondria: {
+    title: 'MITOCHONDRIA',
+    desc: 'The powerhouse of the cell. These double-membrane organelles generate most of the cell\'s supply of ATP through cellular respiration, converting glucose into energy.',
+    stats: ['1–10µm', '1000+', '37°C', '2B yrs'],
+    statKeys: ['SIZE', 'PER CELL', 'TEMP', 'ORIGIN AGE'],
+    color: 0xff8800,
+    speak: 'The mitochondria is the powerhouse of the cell, generating ATP energy through cellular respiration.'
+  }
+};
+
+// ═══════════════════════════════════════════════════
+//  MODEL BUILDERS
+// ═══════════════════════════════════════════════════
+function clearModels() {
+  while (modelGroup.children.length > 0) modelGroup.remove(modelGroup.children[0]);
+  while (particleGroup.children.length > 0) particleGroup.remove(particleGroup.children[0]);
+}
+
+function buildCell() {
+  // Outer membrane
+  const outerGeo = new THREE.SphereGeometry(2, 48, 48);
+  const outerMat = new THREE.MeshPhongMaterial({
+    color: 0x00f5ff, wireframe: true, transparent: true, opacity: 0.15
+  });
+  modelGroup.add(new THREE.Mesh(outerGeo, outerMat));
+
+  // Inner solid
+  const innerGeo = new THREE.SphereGeometry(1.95, 32, 32);
+  const innerMat = new THREE.MeshPhongMaterial({
+    color: 0x002244, transparent: true, opacity: 0.3, side: THREE.BackSide
+  });
+  modelGroup.add(new THREE.Mesh(innerGeo, innerMat));
+
+  // Nucleus
+  const nucGeo = new THREE.SphereGeometry(0.7, 32, 32);
+  const nucMat = new THREE.MeshPhongMaterial({ color: 0x00f5ff, emissive: 0x003366 });
+  const nucleus = new THREE.Mesh(nucGeo, nucMat);
+  modelGroup.add(nucleus);
+
+  // Nucleus glow ring
+  const ringGeo = new THREE.TorusGeometry(0.85, 0.04, 16, 60);
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0x00f5ff, transparent: true, opacity: 0.5 });
+  modelGroup.add(new THREE.Mesh(ringGeo, ringMat));
+
+  // Organelles (random blobs)
+  const orgColors = [0x00d4aa, 0xff8800, 0xffd700, 0xff2d78];
+  for (let i = 0; i < 12; i++) {
+    const r = 0.1 + Math.random() * 0.25;
+    const geo = new THREE.SphereGeometry(r, 8, 8);
+    const mat = new THREE.MeshPhongMaterial({
+      color: orgColors[i % orgColors.length],
+      emissive: orgColors[i % orgColors.length],
+      emissiveIntensity: 0.3
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    const dist = 0.8 + Math.random() * 1.0;
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.random() * Math.PI;
+    mesh.position.set(
+      dist * Math.sin(phi) * Math.cos(theta),
+      dist * Math.sin(phi) * Math.sin(theta),
+      dist * Math.cos(phi)
+    );
+    modelGroup.add(mesh);
+  }
+
+  // Floating particles
+  addOrbitParticles(0x00f5ff, 2.5, 200);
+}
+
+function buildDNA() {
+  const turns = 5;
+  const height = 4;
+  const radius = 0.8;
+  const stepsPerTurn = 30;
+  const totalSteps = turns * stepsPerTurn;
+
+  const strand1Points = [], strand2Points = [];
+
+  for (let i = 0; i <= totalSteps; i++) {
+    const t = i / totalSteps;
+    const angle = t * turns * Math.PI * 2;
+    const y = (t - 0.5) * height;
+    strand1Points.push(new THREE.Vector3(Math.cos(angle) * radius, y, Math.sin(angle) * radius));
+    strand2Points.push(new THREE.Vector3(Math.cos(angle + Math.PI) * radius, y, Math.sin(angle + Math.PI) * radius));
+  }
+
+  const makeTube = (pts, color) => {
+    const curve = new THREE.CatmullRomCurve3(pts);
+    const geo = new THREE.TubeGeometry(curve, totalSteps * 2, 0.06, 8, false);
+    const mat = new THREE.MeshPhongMaterial({ color, emissive: color, emissiveIntensity: 0.4 });
+    return new THREE.Mesh(geo, mat);
+  };
+
+  modelGroup.add(makeTube(strand1Points, 0x00f5ff));
+  modelGroup.add(makeTube(strand2Points, 0x00d4aa));
+
+  // Base pairs (rungs)
+  for (let i = 0; i <= totalSteps; i += 3) {
+    const t = i / totalSteps;
+    const angle = t * turns * Math.PI * 2;
+    const y = (t - 0.5) * height;
+    const rungGeo = new THREE.CylinderGeometry(0.03, 0.03, radius * 2, 6);
+    const rungMat = new THREE.MeshBasicMaterial({ color: 0xffd700, transparent: true, opacity: 0.6 });
+    const rung = new THREE.Mesh(rungGeo, rungMat);
+    rung.position.set(0, y, 0);
+    rung.rotation.z = Math.PI / 2;
+    rung.rotation.y = angle;
+    modelGroup.add(rung);
+  }
+
+  addOrbitParticles(0x00d4aa, 2, 150);
+}
+
+function buildHeart() {
+  // Approximated heart shape
+  const heartShape = new THREE.Shape();
+  heartShape.moveTo(0, 0);
+  heartShape.bezierCurveTo(0, -0.3, -0.5, -0.3, -0.5, 0);
+  heartShape.bezierCurveTo(-0.5, 0.3, 0, 0.6, 0, 1);
+  heartShape.bezierCurveTo(0, 0.6, 0.5, 0.3, 0.5, 0);
+  heartShape.bezierCurveTo(0.5, -0.3, 0, -0.3, 0, 0);
+
+  const extSettings = {
+    depth: 0.4, bevelEnabled: true, bevelSegments: 4,
+    steps: 2, bevelSize: 0.1, bevelThickness: 0.1
+  };
+  const geo = new THREE.ExtrudeGeometry(heartShape, extSettings);
+  geo.center();
+  const mat = new THREE.MeshPhongMaterial({
+    color: 0xff2d78, emissive: 0x550011, wireframe: false,
+    shininess: 80
+  });
+  const heart = new THREE.Mesh(geo, mat);
+  heart.scale.set(1.5, 1.5, 1.5);
+  modelGroup.add(heart);
+
+  // Wireframe overlay
+  const wireMat = new THREE.MeshBasicMaterial({ color: 0xff2d78, wireframe: true, transparent: true, opacity: 0.2 });
+  modelGroup.add(new THREE.Mesh(geo, wireMat));
+
+  // Pulse aura ring
+  const auraGeo = new THREE.TorusGeometry(1.4, 0.05, 12, 80);
+  const auraMat = new THREE.MeshBasicMaterial({ color: 0xff2d78, transparent: true, opacity: 0.4 });
+  modelGroup.add(new THREE.Mesh(auraGeo, auraMat));
+
+  addOrbitParticles(0xff2d78, 2.5, 180);
+}
+
+function buildNeuron() {
+  // Soma (cell body)
+  const somaGeo = new THREE.SphereGeometry(0.6, 32, 32);
+  const somaMat = new THREE.MeshPhongMaterial({ color: 0xffd700, emissive: 0x332200 });
+  modelGroup.add(new THREE.Mesh(somaGeo, somaMat));
+
+  // Axon
+  const axonPts = [];
+  for (let i = 0; i <= 20; i++) {
+    axonPts.push(new THREE.Vector3(
+      i * 0.15,
+      Math.sin(i * 0.4) * 0.1,
+      0
+    ));
+  }
+  const axonCurve = new THREE.CatmullRomCurve3(axonPts);
+  const axonGeo = new THREE.TubeGeometry(axonCurve, 40, 0.06, 8);
+  const axonMat = new THREE.MeshPhongMaterial({ color: 0xffd700, emissive: 0x442200 });
+  modelGroup.add(new THREE.Mesh(axonGeo, axonMat));
+
+  // Dendrites
+  const dCount = 8;
+  for (let i = 0; i < dCount; i++) {
+    const angle = (i / dCount) * Math.PI * 2;
+    const dPts = [];
+    for (let j = 0; j <= 10; j++) {
+      const t = j / 10;
+      dPts.push(new THREE.Vector3(
+        Math.cos(angle) * t * 1.5 + Math.random() * 0.1,
+        Math.sin(angle) * t * 1.5 + Math.random() * 0.1,
+        (Math.random() - 0.5) * 0.3
+      ));
+    }
+    const dCurve = new THREE.CatmullRomCurve3(dPts);
+    const dGeo = new THREE.TubeGeometry(dCurve, 20, 0.03, 6);
+    const dMat = new THREE.MeshPhongMaterial({ color: 0xffaa00, emissive: 0x221100 });
+    modelGroup.add(new THREE.Mesh(dGeo, dMat));
+
+    // Terminal buttons
+    const btnGeo = new THREE.SphereGeometry(0.1, 8, 8);
+    const btnMat = new THREE.MeshBasicMaterial({ color: 0xffd700 });
+    const btn = new THREE.Mesh(btnGeo, btnMat);
+    btn.position.copy(dPts[dPts.length - 1]);
+    modelGroup.add(btn);
+  }
+
+  addOrbitParticles(0xffd700, 2.5, 100);
+
+  // Signal pulse effect
+  const pulseGeo = new THREE.SphereGeometry(0.15, 8, 8);
+  const pulseMat = new THREE.MeshBasicMaterial({ color: 0x00f5ff, transparent: true, opacity: 0.8 });
+  const pulse = new THREE.Mesh(pulseGeo, pulseMat);
+  pulse.name = 'signal-pulse';
+  modelGroup.add(pulse);
+}
+
+function buildVirus() {
+  // Icosahedron capsid
+  const icoGeo = new THREE.IcosahedronGeometry(1.2, 1);
+  const icoMat = new THREE.MeshPhongMaterial({
+    color: 0xaa00ff, emissive: 0x220033, shininess: 120,
+    transparent: true, opacity: 0.85
+  });
+  modelGroup.add(new THREE.Mesh(icoGeo, icoMat));
+
+  // Wireframe
+  const wireMat = new THREE.MeshBasicMaterial({ color: 0xdd44ff, wireframe: true, transparent: true, opacity: 0.4 });
+  modelGroup.add(new THREE.Mesh(icoGeo, wireMat));
+
+  // Spike proteins
+  const spikePositions = [];
+  const tempGeo = new THREE.IcosahedronGeometry(1.25, 1);
+  const posAttr = tempGeo.attributes.position;
+  const seen = new Set();
+  for (let i = 0; i < posAttr.count; i++) {
+    const key = `${posAttr.getX(i).toFixed(2)},${posAttr.getY(i).toFixed(2)},${posAttr.getZ(i).toFixed(2)}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      spikePositions.push(new THREE.Vector3(posAttr.getX(i), posAttr.getY(i), posAttr.getZ(i)));
+    }
+  }
+
+  spikePositions.forEach(pos => {
+    const spikeGeo = new THREE.ConeGeometry(0.08, 0.4, 6);
+    const spikeMat = new THREE.MeshPhongMaterial({ color: 0xff44ff, emissive: 0x440044 });
+    const spike = new THREE.Mesh(spikeGeo, spikeMat);
+    spike.position.copy(pos);
+    spike.lookAt(0, 0, 0);
+    spike.rotateX(Math.PI / 2);
+    modelGroup.add(spike);
+  });
+
+  // RNA core
+  const rnaGeo = new THREE.SphereGeometry(0.5, 16, 16);
+  const rnaMat = new THREE.MeshPhongMaterial({ color: 0xff8800, emissive: 0x331100 });
+  modelGroup.add(new THREE.Mesh(rnaGeo, rnaMat));
+
+  addOrbitParticles(0xaa00ff, 2.5, 120);
+}
+
+function buildMitochondria() {
+  // Outer membrane (ellipsoid via scaled sphere)
+  const outGeo = new THREE.SphereGeometry(1, 32, 32);
+  const outMat = new THREE.MeshPhongMaterial({
+    color: 0xff8800, transparent: true, opacity: 0.3, side: THREE.DoubleSide
+  });
+  const outer = new THREE.Mesh(outGeo, outMat);
+  outer.scale.set(2.2, 1, 1.2);
+  modelGroup.add(outer);
+
+  // Outer wireframe
+  const outwMat = new THREE.MeshBasicMaterial({ color: 0xff8800, wireframe: true, transparent: true, opacity: 0.2 });
+  const outerWire = new THREE.Mesh(outGeo, outwMat);
+  outerWire.scale.set(2.2, 1, 1.2);
+  modelGroup.add(outerWire);
+
+  // Cristae (inner folds)
+  for (let i = -3; i <= 3; i++) {
+    const criGeo = new THREE.TorusGeometry(0.45, 0.06, 8, 40, Math.PI * 1.2);
+    const criMat = new THREE.MeshPhongMaterial({ color: 0xffaa00, emissive: 0x331100 });
+    const cri = new THREE.Mesh(criGeo, criMat);
+    cri.position.x = i * 0.35;
+    cri.rotation.y = Math.PI / 2;
+    modelGroup.add(cri);
+  }
+
+  // Matrix glow
+  const matxGeo = new THREE.SphereGeometry(0.85, 24, 24);
+  const matxMat = new THREE.MeshPhongMaterial({
+    color: 0xff6600, emissive: 0x331100, transparent: true, opacity: 0.25
+  });
+  const matx = new THREE.Mesh(matxGeo, matxMat);
+  matx.scale.set(2, 0.88, 1.1);
+  modelGroup.add(matx);
+
+  // ATP sparkles
+  addOrbitParticles(0xff8800, 2.5, 200);
+}
+
+function addOrbitParticles(color, radius, count) {
+  const geo = new THREE.BufferGeometry();
+  const positions = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.random() * Math.PI;
+    const r = radius * (0.9 + Math.random() * 0.3);
+    positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+    positions[i * 3 + 1] = r * Math.sin(phi) * Math.sin(theta);
+    positions[i * 3 + 2] = r * Math.cos(phi);
+  }
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  const mat = new THREE.PointsMaterial({
+    color, size: 0.05, transparent: true, opacity: 0.6
+  });
+  particleGroup.add(new THREE.Points(geo, mat));
+}
+
+// ═══════════════════════════════════════════════════
+//  LOAD ORGAN
+// ═══════════════════════════════════════════════════
+let currentOrgan = 'cell';
+
+function loadOrgan(name) {
+  clearModels();
+  currentOrgan = name;
+
+  document.querySelectorAll('.organ-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.organ-btn').forEach(b => {
+    if (b.textContent.toLowerCase().includes(name) ||
+        (name === 'mitochondria' && b.textContent.includes('MITO'))) {
+      b.classList.add('active');
+    }
+  });
+
+  const data = bioData[name];
+  document.getElementById('info-title').textContent = data.title;
+  document.getElementById('info-desc').textContent = data.desc;
+  document.getElementById('stat1-val').textContent = data.stats[0];
+  document.getElementById('stat2-val').textContent = data.stats[1];
+  document.getElementById('stat3-val').textContent = data.stats[2];
+  document.getElementById('stat4-val').textContent = data.stats[3];
+  document.querySelectorAll('.stat-key')[0].textContent = data.statKeys[0];
+  document.querySelectorAll('.stat-key')[1].textContent = data.statKeys[1];
+  document.querySelectorAll('.stat-key')[2].textContent = data.statKeys[2];
+  document.querySelectorAll('.stat-key')[3].textContent = data.statKeys[3];
+  document.getElementById('current-model').textContent = data.title;
+
+  const builders = { cell: buildCell, dna: buildDNA, heart: buildHeart, neuron: buildNeuron, virus: buildVirus, mitochondria: buildMitochondria };
+  builders[name]();
+
+  speak(data.speak);
+  showToast(`${data.title} LOADED`);
+  rotX = 0; rotY = 0;
+}
+
+// ═══════════════════════════════════════════════════
+//  TTS
+// ═══════════════════════════════════════════════════
+function speak(text) {
+  if ('speechSynthesis' in window) {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.rate = 0.9; u.pitch = 0.95;
+    speechSynthesis.speak(u);
+  }
+}
+
+// ═══════════════════════════════════════════════════
+//  TOAST
+// ═══════════════════════════════════════════════════
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2000);
+}
+
+// ═══════════════════════════════════════════════════
+//  AI CHAT (Real Anthropic API)
+// ═══════════════════════════════════════════════════
+async function sendAI() {
+  const input = document.getElementById('ai-input');
+  const btn = document.getElementById('ask-btn');
+  const msg = input.value.trim();
+  if (!msg) return;
+
+  const chat = document.getElementById('chat-messages');
+  chat.innerHTML += `<div class="msg-user">${msg}</div>`;
+  input.value = '';
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>THINKING';
+  chat.scrollTop = chat.scrollHeight;
+
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        system: 'You are BIOSPHERE, an expert holographic biology AI assistant. Answer biology questions concisely (2-4 sentences max). Be scientific, accurate, and engaging. Currently showing: ' + bioData[currentOrgan]?.title + '. Focus on biology topics only.',
+        messages: [{ role: 'user', content: msg }]
+      })
+    });
+    const data = await res.json();
+    const reply = data.content?.[0]?.text || 'Unable to connect.';
+    chat.innerHTML += `<div class="msg-ai">${reply}</div>`;
+    speak(reply);
+  } catch (e) {
+    chat.innerHTML += `<div class="msg-ai">Connection error. Check network.</div>`;
+  }
+
+  btn.disabled = false;
+  btn.textContent = 'ASK AI';
+  chat.scrollTop = chat.scrollHeight;
+}
+
+// ═══════════════════════════════════════════════════
+//  QUIZ SYSTEM
+// ═══════════════════════════════════════════════════
+const quizBank = [
+  { q: 'Which organelle is called the "powerhouse of the cell"?', opts: ['Nucleus', 'Mitochondria', 'Ribosome', 'Golgi body'], ans: 1 },
+  { q: 'How many base pairs does human DNA contain?', opts: ['3 million', '3 billion', '300 million', '30 billion'], ans: 1 },
+  { q: 'What is the structural unit of DNA?', opts: ['Amino acid', 'Lipid', 'Nucleotide', 'Protein'], ans: 2 },
+  { q: 'How many chambers does the human heart have?', opts: ['2', '3', '4', '6'], ans: 2 },
+  { q: 'What is the outer coat of a virus called?', opts: ['Capsid', 'Cell wall', 'Membrane', 'Envelope'], ans: 0 },
+  { q: 'Which molecule carries genetic instructions?', opts: ['ATP', 'ADP', 'DNA', 'RNA'], ans: 2 },
+  { q: 'Neurons transmit signals via what?', opts: ['Blood', 'Lymph', 'Electrical impulse', 'Enzymes'], ans: 2 },
+  { q: 'How many chromosomes do human cells typically have?', opts: ['23', '46', '24', '48'], ans: 1 },
+  { q: 'What is the process of ATP synthesis called?', opts: ['Glycolysis', 'Photosynthesis', 'Cellular respiration', 'Fermentation'], ans: 2 },
+  { q: 'What shape is DNA?', opts: ['Single helix', 'Double helix', 'Triple strand', 'Circular'], ans: 1 },
+];
+
+let quizQ = [], quizIdx = 0, quizScore = 0;
+let score = parseInt(localStorage.getItem('bioscore') || '0');
+document.getElementById('score-display').textContent = score;
+
+function openQuiz() {
+  quizQ = [...quizBank].sort(() => Math.random() - 0.5).slice(0, 5);
+  quizIdx = 0; quizScore = 0;
+  document.getElementById('quiz-overlay').classList.add('show');
+  renderQuestion();
+}
+
+function renderQuestion() {
+  const q = quizQ[quizIdx];
+  document.getElementById('quiz-progress').textContent = `QUESTION ${quizIdx + 1} OF ${quizQ.length}`;
+  document.getElementById('quiz-q').textContent = q.q;
+  document.getElementById('quiz-feedback').textContent = '';
+  document.getElementById('next-btn').style.display = 'none';
+
+  const optsEl = document.getElementById('quiz-opts');
+  optsEl.innerHTML = q.opts.map((o, i) =>
+    `<button class="quiz-opt" onclick="checkAnswer(${i})">${String.fromCharCode(65+i)}. ${o}</button>`
+  ).join('');
+}
+
+function checkAnswer(idx) {
+  const q = quizQ[quizIdx];
+  const opts = document.querySelectorAll('.quiz-opt');
+  opts.forEach(b => b.onclick = null);
+  opts[q.ans].classList.add('correct');
+
+  if (idx === q.ans) {
+    quizScore += 10; score += 10;
+    document.getElementById('quiz-feedback').innerHTML = '<span style="color:var(--teal)">✓ CORRECT! +10 XP</span>';
+    speak('Correct!');
+  } else {
+    opts[idx].classList.add('wrong');
+    document.getElementById('quiz-feedback').innerHTML = '<span style="color:var(--pink)">✗ INCORRECT</span>';
+    speak('Incorrect. The answer is ' + q.opts[q.ans]);
+  }
+
+  localStorage.setItem('bioscore', score);
+  document.getElementById('score-display').textContent = score;
+
+  if (quizIdx < quizQ.length - 1) {
+    document.getElementById('next-btn').style.display = 'block';
+  } else {
+    setTimeout(() => {
+      document.getElementById('quiz-feedback').innerHTML +=
+        `<br><span style="color:var(--gold);font-family:'Orbitron',sans-serif;">FINAL: ${quizScore}/${quizQ.length*10} XP</span>`;
+      saveScore(quizScore);
+    }, 300);
+  }
+}
+
+function nextQuestion() {
+  quizIdx++;
+  renderQuestion();
+}
+
+function closeQuiz() {
+  document.getElementById('quiz-overlay').classList.remove('show');
+}
+
+// ═══════════════════════════════════════════════════
+//  LEADERBOARD
+// ═══════════════════════════════════════════════════
+function saveScore(pts) {
+  const lb = JSON.parse(localStorage.getItem('biosphere-lb') || '[]');
+  const name = 'PLAYER';
+  const existing = lb.find(r => r.name === name);
+  if (existing) { existing.score = Math.max(existing.score, score); }
+  else { lb.push({ name, score }); }
+  lb.sort((a,b) => b.score - a.score);
+  localStorage.setItem('biosphere-lb', JSON.stringify(lb.slice(0, 10)));
+}
+
+function openLeaderboard() {
+  saveScore(0);
+  const lb = JSON.parse(localStorage.getItem('biosphere-lb') || '[]');
+  const medals = ['🥇','🥈','🥉'];
+  const html = lb.length === 0
+    ? '<p style="color:rgba(0,245,255,0.4);text-align:center;font-size:13px;">No scores yet. Take the quiz!</p>'
+    : lb.map((r, i) => `
+      <div class="lb-row">
+        <div class="lb-rank">${medals[i] || (i+1)}</div>
+        <div class="lb-name">${r.name}</div>
+        <div class="lb-score">${r.score} XP</div>
+      </div>
+    `).join('');
+  document.getElementById('lb-list').innerHTML = html;
+  document.getElementById('lb-overlay').classList.add('show');
+}
+
+function closeLb() { document.getElementById('lb-overlay').classList.remove('show'); }
+
+function resetScore() {
+  score = 0;
+  localStorage.setItem('bioscore', 0);
+  localStorage.setItem('biosphere-lb', '[]');
+  document.getElementById('score-display').textContent = 0;
+  closeLb();
+  showToast('SCORE RESET');
+}
+
+// ═══════════════════════════════════════════════════
+//  ANIMATE
+// ═══════════════════════════════════════════════════
+let clock = new THREE.Clock();
+let pulseT = 0;
+
+function animate() {
+  requestAnimationFrame(animate);
+  const delta = clock.getDelta();
+  const elapsed = clock.getElapsedTime();
+
+  // Model rotation
+  modelGroup.rotation.y += (rotY - modelGroup.rotation.y) * 0.1;
+  modelGroup.rotation.x += (rotX - modelGroup.rotation.x) * 0.1;
+  modelGroup.rotation.y += 0.003;
+
+  // Particle gentle spin
+  particleGroup.rotation.y += 0.002;
+  particleGroup.rotation.x += 0.001;
+
+  // Pulsing lights
+  pointLight1.intensity = 2.5 + Math.sin(elapsed * 2) * 0.5;
+  pointLight2.intensity = 1.5 + Math.cos(elapsed * 1.5) * 0.5;
+
+  // DNA auto-spin when selected
+  if (currentOrgan === 'dna') {
+    modelGroup.rotation.y += 0.008;
+  }
+
+  // Heart beat pulse
+  if (currentOrgan === 'heart') {
+    const beat = 1 + Math.abs(Math.sin(elapsed * 1.5)) * 0.08;
+    modelGroup.scale.setScalar(beat);
+  } else {
+    modelGroup.scale.lerp(new THREE.Vector3(1,1,1), 0.05);
+  }
+
+  // Neuron signal pulse
+  if (currentOrgan === 'neuron') {
+    const pulse = modelGroup.getObjectByName('signal-pulse');
+    if (pulse) {
+      const t = (elapsed % 3) / 3;
+      pulse.position.x = t * 3;
+      pulse.material.opacity = 1 - t;
+    }
+  }
+
+  renderer.render(scene, camera);
+}
+
+animate();
+
+// ═══════════════════════════════════════════════════
+//  CANVAS PARTICLE OVERLAY
+// ═══════════════════════════════════════════════════
+const pCanvas = document.getElementById('particles');
+const pCtx = pCanvas.getContext('2d');
+let pW, pH;
+const floaters = [];
+
+function resizeP() {
+  pW = pCanvas.width = window.innerWidth;
+  pH = pCanvas.height = window.innerHeight;
+}
+resizeP();
+
+for (let i = 0; i < 40; i++) {
+  floaters.push({
+    x: Math.random() * window.innerWidth,
+    y: Math.random() * window.innerHeight,
+    r: 1 + Math.random() * 2,
+    vx: (Math.random() - 0.5) * 0.3,
+    vy: (Math.random() - 0.5) * 0.3,
+    a: Math.random()
+  });
+}
+
+function animateP() {
+  requestAnimationFrame(animateP);
+  pCtx.clearRect(0, 0, pW, pH);
+  floaters.forEach(p => {
+    p.x += p.vx; p.y += p.vy; p.a += 0.005;
+    if (p.x < 0 || p.x > pW) p.vx *= -1;
+    if (p.y < 0 || p.y > pH) p.vy *= -1;
+    const opacity = (Math.sin(p.a) * 0.5 + 0.5) * 0.4;
+    pCtx.beginPath();
+    pCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    pCtx.fillStyle = `rgba(0,245,255,${opacity})`;
+    pCtx.fill();
+  });
+}
+animateP();
+
+// ═══════════════════════════════════════════════════
+//  RESIZE
+// ═══════════════════════════════════════════════════
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  resizeP();
+});
+
+// ═══════════════════════════════════════════════════
+//  INIT
+// ═══════════════════════════════════════════════════
+loadOrgan('cell');
+
+setTimeout(() => {
+  const loader = document.getElementById('loader');
+  loader.style.opacity = '0';
+  setTimeout(() => loader.remove(), 800);
+}, 2200);
+
+// Close overlays on background click
+document.getElementById('quiz-overlay').addEventListener('click', e => {
+  if (e.target === document.getElementById('quiz-overlay')) closeQuiz();
+});
+document.getElementById('lb-overlay').addEventListener('click', e => {
+  if (e.target === document.getElementById('lb-overlay')) closeLb();
+});
+</script>
+</body>
+</html>
